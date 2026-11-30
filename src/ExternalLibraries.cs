@@ -23,6 +23,20 @@ namespace PadLauncher {
             return new HashSet<string>(games.Where(game => !game.Shortcut && (String.IsNullOrEmpty(game.Source) || game.Source=="steam"))
                 .Select(game => InstallDirectoryKey(game.SteamInstallDirectory)).Where(path => path!=null),StringComparer.OrdinalIgnoreCase);
         }
+        internal static List<Game> FilterDuplicateSteamShortcuts(List<Game> games) {
+            var installs=games.Where(game => !game.Shortcut && game.Source!="custom" && game.Source!="emulator" &&
+                !String.IsNullOrWhiteSpace(game.Name))
+                .Select(game => new {Name=game.Name.Trim(),Directory=InstallDirectoryKey(game.SteamInstallDirectory ?? game.WorkingDirectory)})
+                .Where(game => game.Directory!=null)
+                .ToLookup(game => game.Name,game => game.Directory,StringComparer.OrdinalIgnoreCase);
+            return games.Where(game => {
+                if(!game.Shortcut || !String.IsNullOrWhiteSpace(game.Arguments) || String.IsNullOrWhiteSpace(game.Name) ||
+                    String.IsNullOrWhiteSpace(game.ShortcutTarget) || !Path.IsPathRooted(game.ShortcutTarget)) return true;
+                string target=InstallDirectoryKey(game.ShortcutTarget);
+                return target==null || !String.Equals(Path.GetExtension(target),".exe",StringComparison.OrdinalIgnoreCase) ||
+                    !installs[game.Name.Trim()].Any(directory => target.StartsWith(directory+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase));
+            }).ToList();
+        }
         static List<Game> ScanEa(IEnumerable<Game> steamGames) {
             var steamDirectories=SteamInstallDirectories(steamGames);
             return EaLibrary.Scan(EaLibrary.InstalledRecords().Where(record => !steamDirectories.Contains(InstallDirectoryKey(record.Folder))));

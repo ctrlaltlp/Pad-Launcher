@@ -14,9 +14,9 @@ using System.Windows.Media.Animation;
 using System.Windows.Shapes;
 using System.Windows.Threading;
 
-[assembly: System.Reflection.AssemblyVersion("0.6.7.12")]
-[assembly: System.Reflection.AssemblyFileVersion("0.6.7.12")]
-[assembly: System.Reflection.AssemblyInformationalVersion("0.6.7.12")]
+[assembly: System.Reflection.AssemblyVersion("0.6.7.13")]
+[assembly: System.Reflection.AssemblyFileVersion("0.6.7.13")]
+[assembly: System.Reflection.AssemblyInformationalVersion("0.6.7.13")]
 [assembly: System.Reflection.AssemblyTitle("Pad Launcher")]
 [assembly: System.Reflection.AssemblyProduct("Pad Launcher")]
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8",FrameworkDisplayName=".NET Framework 4.8")]
@@ -2435,6 +2435,7 @@ namespace PadLauncher {
             var membership=new HashSet<string>(filter.Games ?? new List<string>());
             var hidden=new HashSet<string>(settings.HiddenGameIds ?? new List<string>());
             visible = library.Games.Where(g => !hidden.Contains(g.Id) && (filter.Id == "all" || (!filter.UnsupportedDynamic && membership.Contains(g.Id)))).ToList();
+            visible = LauncherLibrary.FilterDuplicateSteamShortcuts(visible);
             if(filter.Id=="recent") visible=visible.OrderByDescending(g => CombinedCollections.RecentPlayed(settings,g)).ToList();
             if(filter.Id=="most-played") visible=visible.OrderByDescending(g => CombinedCollections.LaunchCount(settings,g)).ThenBy(g => g.Name,StringComparer.CurrentCultureIgnoreCase).ToList();
             if(filter.Id=="most-played-lately") visible=CombinedCollections.OrderPlayedLately(visible,settings,DateTimeOffset.UtcNow.ToUnixTimeSeconds());
