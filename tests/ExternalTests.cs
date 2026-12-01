@@ -4,6 +4,8 @@ using System.Text;
 using System.Linq;
 using System.Threading;
 using System.Collections.Generic;
+using System.Reflection;
+using System.Runtime.InteropServices;
 using PadLauncher;
 class ExternalTests {
     static int checks;
@@ -157,7 +159,27 @@ class ExternalTests {
             Check(repairEntry.Target==repairedTarget && repairEntry.Arguments=="--keep-arguments" && repairEntry.Artwork=="artwork/manual.img" && customSettings.CustomLists.Single().Games.Contains(customId),"Repairing a custom target preserves arguments, artwork, and list membership");
             customSettings.CustomGames.Clear(); CustomGameLibrary.Apply(customLibrary,customSettings);
             Check(customLibrary.Games.Count==0 && customLibrary.Collections.Count==0 && File.Exists(custom.Target),"Removing entry keeps game files");
-            Console.WriteLine("8 custom game checks passed");
+            string shortcutTarget=Path.Combine(install,"shortcut-game.exe"); File.WriteAllText(shortcutTarget,"");
+            string shortcutWork=Path.Combine(root,"shortcut-work"); Directory.CreateDirectory(shortcutWork);
+            string shortcutPath=Path.Combine(root,"Shortcut game.lnk");
+            object shortcutShell=null,shortcutLink=null;
+            try {
+                var type=Type.GetTypeFromProgID("WScript.Shell"); if(type==null) throw new Exception("WScript.Shell is unavailable");
+                shortcutShell=Activator.CreateInstance(type);
+                shortcutLink=type.InvokeMember("CreateShortcut",BindingFlags.InvokeMethod,null,shortcutShell,new object[]{shortcutPath});
+                shortcutLink.GetType().InvokeMember("TargetPath",BindingFlags.SetProperty,null,shortcutLink,new object[]{shortcutTarget});
+                shortcutLink.GetType().InvokeMember("Arguments",BindingFlags.SetProperty,null,shortcutLink,new object[]{"--from-shortcut"});
+                shortcutLink.GetType().InvokeMember("WorkingDirectory",BindingFlags.SetProperty,null,shortcutLink,new object[]{shortcutWork});
+                shortcutLink.GetType().InvokeMember("Save",BindingFlags.InvokeMethod,null,shortcutLink,null);
+            } finally {if(shortcutLink!=null && Marshal.IsComObject(shortcutLink)) Marshal.FinalReleaseComObject(shortcutLink); if(shortcutShell!=null && Marshal.IsComObject(shortcutShell)) Marshal.FinalReleaseComObject(shortcutShell);}
+            var shortcutSettings=new Settings();
+            CustomGameLibrary.Save(shortcutSettings,new CustomGame {Name="Shortcut game",Target=shortcutPath});
+            var shortcutEntry=shortcutSettings.CustomGames.Single();
+            Check(String.Equals(shortcutEntry.Target,Path.GetFullPath(shortcutTarget),StringComparison.OrdinalIgnoreCase) && shortcutEntry.Arguments=="--from-shortcut" && String.Equals(shortcutEntry.WorkingDirectory,shortcutWork,StringComparison.OrdinalIgnoreCase),"Adding a Windows shortcut stores its target executable, arguments and working folder instead of the .lnk file");
+            var shortcutLibrary=new Library(); CustomGameLibrary.Apply(shortcutLibrary,shortcutSettings);
+            var shortcutStart=GameLaunch.StartInfo(shortcutLibrary.Games.Single());
+            Check(String.Equals(shortcutStart.FileName,shortcutTarget,StringComparison.OrdinalIgnoreCase) && shortcutStart.Arguments=="--from-shortcut","A shortcut-based custom game launches the target executable");
+            Console.WriteLine("10 custom game checks passed");
             var featureSettings=new Settings {LaunchHistory=new Dictionary<string,long>{{"epic:one",300},{"steam:one",50}}};
             var featureLibrary=new Library {Games=new List<Game>{new Game {Id="steam:one",Name="Steam",LastPlayed=200},new Game {Id="steam:only",Name="Steam only",LastPlayed=400},new Game {Id="epic:one",Name="Epic"},new Game {Id="custom:none",Name="Unplayed"}}};
             var recent=CombinedCollections.Options(featureLibrary,featureSettings).Single(c => c.Id=="recent");

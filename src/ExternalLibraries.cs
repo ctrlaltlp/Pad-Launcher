@@ -5,6 +5,8 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Reflection;
+using System.Runtime.InteropServices;
 
 namespace PadLauncher {
     public static class LauncherLibrary {
@@ -180,6 +182,38 @@ namespace PadLauncher {
         public string WorkingDirectory {get;set;}
         public string Artwork {get;set;}
     }
+    public sealed class ShortcutInfo {
+        public string Target {get;set;}
+        public string Arguments {get;set;}
+        public string WorkingDirectory {get;set;}
+    }
+    public static class ShortcutResolver {
+        static readonly string[] Launchable={".exe",".lnk",".bat",".cmd"};
+        public static ShortcutInfo Resolve(string file) {
+            if(String.IsNullOrWhiteSpace(file) || !Path.GetExtension(file).Equals(".lnk",StringComparison.OrdinalIgnoreCase)) return null;
+            object shell=null,shortcut=null;
+            try {
+                var type=Type.GetTypeFromProgID("WScript.Shell"); if(type==null) return null;
+                shell=Activator.CreateInstance(type);
+                shortcut=type.InvokeMember("CreateShortcut",BindingFlags.InvokeMethod,null,shell,new object[]{file});
+                string target=(shortcut.GetType().InvokeMember("TargetPath",BindingFlags.GetProperty,null,shortcut,null) as string ?? "").Trim().Trim('"');
+                if(target.Length==0) return null;
+                target=Environment.ExpandEnvironmentVariables(target);
+                if(!Path.IsPathRooted(target)) target=Path.GetFullPath(Path.Combine(Path.GetDirectoryName(file) ?? "",target));
+                string extension=Path.GetExtension(target).ToLowerInvariant();
+                if(!Launchable.Contains(extension)) return null;
+                return new ShortcutInfo {
+                    Target=Path.GetFullPath(target),
+                    Arguments=(shortcut.GetType().InvokeMember("Arguments",BindingFlags.GetProperty,null,shortcut,null) as string ?? "").Trim(),
+                    WorkingDirectory=(shortcut.GetType().InvokeMember("WorkingDirectory",BindingFlags.GetProperty,null,shortcut,null) as string ?? "").Trim().Trim('"')
+                };
+            } catch(Exception) {return null;}
+            finally {
+                if(shortcut!=null && Marshal.IsComObject(shortcut)) Marshal.FinalReleaseComObject(shortcut);
+                if(shell!=null && Marshal.IsComObject(shell)) Marshal.FinalReleaseComObject(shell);
+            }
+        }
+    }
     public static class CustomGameLibrary {
         public static string EntrySourceLabel(Settings settings,Game game) {
             var entry=(settings.CustomGames ?? new List<CustomGame>()).FirstOrDefault(g => g.Id==game.Id);
@@ -214,6 +248,14 @@ namespace PadLauncher {
             } else {
                 if(!String.IsNullOrEmpty(game.SteamLaunchId) && (game.Arguments ?? "").IndexOf("%command%",StringComparison.OrdinalIgnoreCase)>=0) throw new ArgumentException("These Steam launch options use a wrapper. Keep launch through Steam enabled, or edit the arguments for direct launch.");
                 game.Target=Path.GetFullPath(Environment.ExpandEnvironmentVariables((game.Target ?? "").Trim().Trim('"')));
+                if(Path.GetExtension(game.Target).Equals(".lnk",StringComparison.OrdinalIgnoreCase)) {
+                    var shortcut=ShortcutResolver.Resolve(game.Target);
+                    if(shortcut!=null && !String.IsNullOrWhiteSpace(shortcut.Target)) {
+                        game.Target=shortcut.Target;
+                        if(String.IsNullOrWhiteSpace(game.Arguments)) game.Arguments=shortcut.Arguments;
+                        if(String.IsNullOrWhiteSpace(game.WorkingDirectory)) game.WorkingDirectory=shortcut.WorkingDirectory;
+                    }
+                }
                 string extension=Path.GetExtension(game.Target).ToLowerInvariant();
                 if(!new[]{".exe",".lnk",".bat",".cmd"}.Contains(extension) || !File.Exists(game.Target)) throw new ArgumentException("Choose an existing .exe, .lnk, .bat, or .cmd file.");
             }

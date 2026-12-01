@@ -20,6 +20,8 @@ With a fresh data folder, an optional setup wizard helps configure launchers, em
 
 Launchers are detected automatically. If detection fails, set the installation folder in **Settings → Launchers**. Use **Emulators → Settings → Detect installed emulators** to review emulator paths found through Windows registrations, Start-menu shortcuts and standard installation folders, or browse manually. Emulator games can then be imported from libraries, scanned from ROM folders or added manually.
 
+Add standalone games under **Settings → Custom games**. Choosing a Windows `.lnk` shortcut stores the shortcut's target executable, launch arguments and working folder, so Pad Launcher launches the game directly instead of the shortcut file.
+
 ## Emulators
 
 Supports **DuckStation, PCSX2, RPCS3, xemu, Xenia, Dolphin, Eden, melonDS, Vita3K, RetroArch, PPSSPP, mGBA, Cemu, Azahar and shadPS4**. Configure emulator paths, import libraries (including RetroArch playlists), scan ROM folders or add games manually. Core selection and launch arguments are configurable; imported games can be organised into lists.

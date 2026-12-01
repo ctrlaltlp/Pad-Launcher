@@ -14,9 +14,9 @@ using System.Windows.Media.Animation;
 using System.Windows.Shapes;
 using System.Windows.Threading;
 
-[assembly: System.Reflection.AssemblyVersion("0.6.7.13")]
-[assembly: System.Reflection.AssemblyFileVersion("0.6.7.13")]
-[assembly: System.Reflection.AssemblyInformationalVersion("0.6.7.13")]
+[assembly: System.Reflection.AssemblyVersion("0.6.7.14")]
+[assembly: System.Reflection.AssemblyFileVersion("0.6.7.14")]
+[assembly: System.Reflection.AssemblyInformationalVersion("0.6.7.14")]
 [assembly: System.Reflection.AssemblyTitle("Pad Launcher")]
 [assembly: System.Reflection.AssemblyProduct("Pad Launcher")]
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8",FrameworkDisplayName=".NET Framework 4.8")]
@@ -2120,12 +2120,21 @@ namespace PadLauncher {
             var linkedSteamNote=Label("Launch mode is managed under Launchers → Steam settings.",12,muted); linkedSteamNote.TextWrapping=TextWrapping.Wrap; linkedSteamNote.Margin=new Thickness(0,8,0,0); linkedSteamNote.Visibility=Visibility.Collapsed; panel.Children.Add(linkedSteamNote);
             var missingFiles=Label("",12,new SolidColorBrush(Color.FromRgb(255,172,153))); missingFiles.TextWrapping=TextWrapping.Wrap; missingFiles.Margin=new Thickness(0,8,0,0); panel.Children.Add(missingFiles);
             var browse=new Button {Content="Browse…",HorizontalAlignment=HorizontalAlignment.Left,Padding=new Thickness(12,6,12,6),Margin=new Thickness(0,8,0,0)}; panel.Children.Add(browse);
+            TextBox arguments=null,folder=null;
             browse.Click+=(s,e) => {
                 var file=new Microsoft.Win32.OpenFileDialog {Filter="Games and shortcuts|*.exe;*.lnk;*.bat;*.cmd",CheckFileExists=true,DereferenceLinks=false};
-                if(file.ShowDialog(dialog)==true) {target.Text=file.FileName; if(String.IsNullOrWhiteSpace(gameName.Text)) gameName.Text=System.IO.Path.GetFileNameWithoutExtension(file.FileName);}
+                if(file.ShowDialog(dialog)==true) {
+                    var shortcut=ShortcutResolver.Resolve(file.FileName);
+                    target.Text=shortcut==null ? file.FileName : shortcut.Target;
+                    if(shortcut!=null) {
+                        if(arguments!=null && String.IsNullOrWhiteSpace(arguments.Text)) arguments.Text=shortcut.Arguments ?? "";
+                        if(folder!=null && String.IsNullOrWhiteSpace(folder.Text)) folder.Text=shortcut.WorkingDirectory ?? "";
+                    }
+                    if(String.IsNullOrWhiteSpace(gameName.Text)) gameName.Text=System.IO.Path.GetFileNameWithoutExtension(file.FileName);
+                }
             };
-            var arguments=field("Launch arguments (optional)","CustomGameArguments");
-            var folder=field("Working folder (optional)","CustomGameFolder");
+            arguments=field("Launch arguments (optional)","CustomGameArguments");
+            folder=field("Working folder (optional)","CustomGameFolder");
             var browseFolder=new Button {Content="Browse folder…",HorizontalAlignment=HorizontalAlignment.Left,Padding=new Thickness(12,6,12,6),Margin=new Thickness(0,8,0,0)}; panel.Children.Add(browseFolder);
             browseFolder.Click+=(s,e) => {
                 using(var file=new System.Windows.Forms.FolderBrowserDialog {Description="Choose the game's working folder"}) {
