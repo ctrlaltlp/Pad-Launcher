@@ -331,8 +331,11 @@ namespace PadLauncher {
             if(last<=0) return 0;
             double days=Math.Max(0,(now-last)/86400.0);
             double hours=Math.Max(0,PlayTimeTracker.Local(settings,game)+PlayTimeTracker.LiveSeconds(game))/3600.0;
-            double playTimeWeight=1+Math.Log(1+hours,2)/4;
-            return count*playTimeWeight*Math.Pow(0.5,days/60.0);
+            // Play time is the main signal. Each launch adds a small amount so a
+            // game with no tracked time can still appear, without outranking one
+            // with substantially more actual play time.
+            double weightedHours=hours+count/20.0;
+            return weightedHours*Math.Pow(0.5,days/60.0);
         }
         public static List<Game> OrderPlayedLately(IEnumerable<Game> games,Settings settings,long now) {
             return games.Where(game => LaunchCount(settings,game)>0)

@@ -200,7 +200,13 @@ class ExternalTests {
             var longSession=CombinedCollections.PlayedLatelyScore(playTimeSettings,new Game {Id="long-session"},now);
             var frequentShort=CombinedCollections.PlayedLatelyScore(playTimeSettings,new Game {Id="frequent-short"},now);
             var shortSession=CombinedCollections.PlayedLatelyScore(playTimeSettings,new Game {Id="short-session"},now);
-            Check(longSession>shortSession && frequentShort>longSession,"Play time boosts Most played lately logarithmically without overpowering frequent launches");
+            Check(longSession>shortSession && longSession>frequentShort,"Play time is the main weight in Most played lately, ahead of launch count");
+            var exampleSettings=new Settings {
+                LaunchHistory=new Dictionary<string,long>{{"short-frequent",now-5*86400},{"long-rare",now-5*86400}},
+                LaunchCounts=new Dictionary<string,long>{{"short-frequent",5},{"long-rare",3}},
+                PlayTimeSeconds=new Dictionary<string,long>{{"short-frequent",28*60},{"long-rare",4*3600}}
+            };
+            Check(CombinedCollections.PlayedLatelyScore(exampleSettings,new Game {Id="long-rare"},now)>CombinedCollections.PlayedLatelyScore(exampleSettings,new Game {Id="short-frequent"},now),"Four hours across three launches outranks twenty-eight minutes across five launches");
             featureSettings.PlayTimeSeconds=new Dictionary<string,long>{{"epic:one",90}};
             featureSettings.GameAddedAt=new Dictionary<string,long>{{"custom:none",10}};
             featureLibrary.Games.Single(g => g.Id=="epic:one").ImportedPlayTimeSeconds=30;
