@@ -14,9 +14,9 @@ using System.Windows.Media.Animation;
 using System.Windows.Shapes;
 using System.Windows.Threading;
 
-[assembly: System.Reflection.AssemblyVersion("0.6.7.14")]
-[assembly: System.Reflection.AssemblyFileVersion("0.6.7.14")]
-[assembly: System.Reflection.AssemblyInformationalVersion("0.6.7.14")]
+[assembly: System.Reflection.AssemblyVersion("0.6.7.15")]
+[assembly: System.Reflection.AssemblyFileVersion("0.6.7.15")]
+[assembly: System.Reflection.AssemblyInformationalVersion("0.6.7.15")]
 [assembly: System.Reflection.AssemblyTitle("Pad Launcher")]
 [assembly: System.Reflection.AssemblyProduct("Pad Launcher")]
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8",FrameworkDisplayName=".NET Framework 4.8")]
@@ -999,7 +999,10 @@ namespace PadLauncher {
                 try {
                     var candidates=FindMissingGameEntries(settings);
                     if(candidates.Count==0) {removeMissingStatus.Text="No missing emulator or custom games were found."; removeMissingStatus.Visibility=Visibility.Visible; return;}
-                    bool? removeArtwork=ThemedMessage.Ask(dialog,"Do you also want to remove the artwork data for "+candidates.Count+" game"+(candidates.Count==1 ? "" : "s")+"?","Remove missing games");
+                    var missingNames=candidates.Select(candidate => candidate.Item4).Where(name => !String.IsNullOrWhiteSpace(name)).Distinct().ToList();
+                    string missingGameLines=String.Join(Environment.NewLine,missingNames.Select(name => "• "+name));
+                    string removeArtworkMessage="Found "+(candidates.Count==1 ? "1 missing game:" : candidates.Count+" missing games:")+Environment.NewLine+Environment.NewLine+missingGameLines+Environment.NewLine+Environment.NewLine+"Do you also want to remove the artwork data for these games?";
+                    bool? removeArtwork=ThemedMessage.Ask(dialog,removeArtworkMessage,"Remove missing games");
                     if(removeArtwork==null) {removeMissingStatus.Text="Missing-game removal cancelled."; removeMissingStatus.Visibility=Visibility.Visible; return;}
                     var cleaned=Storage.Json().Deserialize<Settings>(Storage.Json().Serialize(settings));
                     var next=Storage.Json().Deserialize<Library>(Storage.Json().Serialize(library));
@@ -2077,7 +2080,7 @@ namespace PadLauncher {
         }
         StackPanel CreateCustomGameEditor(Window dialog,Action rebuild,bool editing) {
             var panel=new StackPanel();
-            panel.Margin=new Thickness(0,16,0,0);
+            panel.Margin=new Thickness(0,8,0,0);
             var options=new List<KeyValuePair<string,string>>();
             if(editing) foreach(var game in (settings.CustomGames ?? new List<CustomGame>()).OrderBy(g => g.Name)) options.Add(new KeyValuePair<string,string>(game.Id,game.Name));
             if(editing && options.Count==0) {panel.Children.Add(Label("No custom games yet. Add one in Add New.",14,muted)); return panel;}
@@ -2091,7 +2094,7 @@ namespace PadLauncher {
             destinations.AddRange(CollectionOptions().Where(list => editableIds.Contains(list.Id) && (list.Id=="source:custom" || !CustomLists.IsEmulatorOnlyList(settings,library,list.Id))).Select(list => new KeyValuePair<string,string>(list.Id,list.Name)));
             SettingsComboBox defaultListPicker=null;
             if(!editing) {
-                var defaultCaption=Label("Automatically add new custom games to this list",14,mint); defaultCaption.Margin=new Thickness(0,16,0,8); panel.Children.Add(defaultCaption);
+                var defaultCaption=Label("Automatically add new custom games to this list",14,mint); defaultCaption.Margin=new Thickness(0,8,0,8); panel.Children.Add(defaultCaption);
                 var defaultList=new SettingsComboBox {Name="DefaultCustomGameList",ItemsSource=destinations,DisplayMemberPath="Value",SelectedValuePath="Key",SelectedValue=settings.DefaultCustomGameListId ?? "",Padding=new Thickness(8)};
                 defaultListPicker=defaultList;
                 if(defaultList.SelectedIndex<0) defaultList.SelectedIndex=0;

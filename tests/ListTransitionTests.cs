@@ -168,7 +168,7 @@ class ListTransitionTests {
                         var no=(Button)Find(prompt,"ThemedMessageNo");
                         var cancel=(Button)Find(prompt,"ThemedMessageCancel");
                         var promptText=(TextBlock)Find(prompt,"ThemedMessageDetail");
-                        Check(yes!=null && no!=null && cancel!=null && promptText!=null && promptText.Text=="Do you also want to remove the artwork data for 1 game?","Missing-game removal asks whether to remove artwork data for the number of games with Yes, No and Cancel");
+                        Check(yes!=null && no!=null && cancel!=null && promptText!=null && promptText.Text.StartsWith("Found 1 missing game:") && promptText.Text.Contains("Missing Tool") && promptText.Text.Contains("Do you also want to remove the artwork data for these games?"),"Missing-game removal lists the missing games and asks whether to remove artwork data with Yes, No and Cancel");
                         no.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                         artworkPromptTimer.Stop();
                     };
