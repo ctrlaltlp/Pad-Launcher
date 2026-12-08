@@ -79,8 +79,8 @@ namespace PadLauncher {
                     suppressSearchRelease=true;
                     return true;
                 }
-                int direction=(pad.Buttons&1)!=0 && !ControlBindings.UsesButton(settings,"overlay.arc","up") ? -1 :
-                    (pad.Buttons&2)!=0 && !ControlBindings.UsesButton(settings,"overlay.arc","down") ? 1 : 0;
+                int direction=(pad.Buttons&1)!=0 && !ControlBindings.UsesButton(settings,"overlay.arc","up") ? 1 :
+                    (pad.Buttons&2)!=0 && !ControlBindings.UsesButton(settings,"overlay.arc","down") ? -1 : 0;
                 bool dpadHeld=direction!=0;
                 if(!dpadHeld && arcInput==1 && arcBlurTimer!=null && arcBlurTimer.IsEnabled) {
                     arcBlurTimer.Stop();
@@ -90,11 +90,13 @@ namespace PadLauncher {
                 if(dpadHeld || arcPendingReleaseInput!=1) arcDpadReleasedAt=-1;
                 else if(arcDpadReleasedAt<0) arcDpadReleasedAt=milliseconds;
                 int input=direction==0 ? 0 : 1;
-                if(input==0 && Math.Abs((int)pad.LY)>15000) {direction=pad.LY>0 ? -1 : 1; input=2;}
+                if(input==0 && Math.Abs((int)pad.LY)>15000) {direction=pad.LY>0 ? 1 : -1; input=2;}
                 if(direction!=0 && (direction!=arcDirection || input!=arcInput || milliseconds>=arcNextStep)) {
                     bool first=direction!=arcDirection || input!=arcInput;
                     arcSelectedIndex=(arcSelectedIndex+direction+arcSlots.Count)%arcSlots.Count;
                     arcPendingReleaseInput=input;
+                    // Up selects the next list; the Arc draws the next list above
+                    // the current one so the highlight also moves physically up.
                     LayoutArc(direction);
                     arcNextStep=milliseconds+(input==2 ? 105 : first ? 310 : 225);
                 }
@@ -291,7 +293,7 @@ namespace PadLauncher {
             if(e.Key==System.Windows.Input.Key.Enter && !e.IsRepeat) {
                 ActivateArcSlot(arcSlots[arcSelectedIndex]); return true;
             }
-            int direction=e.Key==System.Windows.Input.Key.Up ? -1 : e.Key==System.Windows.Input.Key.Down ? 1 : 0;
+            int direction=e.Key==System.Windows.Input.Key.Up ? 1 : e.Key==System.Windows.Input.Key.Down ? -1 : 0;
             if(direction!=0) {
                 arcSelectedIndex=(arcSelectedIndex+direction+arcSlots.Count)%arcSlots.Count;
                 LayoutArc(direction);
@@ -384,6 +386,14 @@ namespace PadLauncher {
             }
         }
         static double ArcX(double offset) {return 135-5.9*offset*offset;}
+        internal static int ArcVisualOffset(int index,int selected,int count) {
+            if(count<=0) return 0;
+            int offset=(index-selected+count)%count;
+            if(offset>count/2) offset-=count;
+            // The next list is drawn above the current one, so moving forward
+            // in the list also moves the highlight physically upward.
+            return -offset;
+        }
         void LayoutArc(int direction) {
             if(direction!=0 && IsVisible && (UseDesktopArcSettings ? settings.DesktopArcBlurEnabled : settings.OverlayArcBlurEnabled)) {
                 if(arcBlurTimer==null) {
@@ -406,8 +416,7 @@ namespace PadLauncher {
             }
             int count=arcCards.Count;
             for(int i=0;i<count;i++) {
-                int offset=(i-arcSelectedIndex+count)%count;
-                if(offset>count/2) offset-=count;
+                int offset=ArcVisualOffset(i,arcSelectedIndex,count);
                 var card=arcCards[i];
                 var text=(TextBlock)card.Child;
                 card.Background=offset==0 ? arcSelected : arcTextBackdrop;
@@ -421,10 +430,10 @@ namespace PadLauncher {
                 Canvas.SetTop(card,y);
                 var transform=(TranslateTransform)card.RenderTransform;
                 var duration=TimeSpan.FromMilliseconds(95);
-                double previous=offset+direction;
+                double previous=offset-direction;
                 bool animate=direction!=0 && Math.Abs(previous)<=4 && Math.Abs(offset)<=3;
                 transform.BeginAnimation(TranslateTransform.XProperty,animate ? new System.Windows.Media.Animation.DoubleAnimation((ArcX(offset)-ArcX(previous))*(isLeft ? -1 : 1),0,duration) : null);
-                transform.BeginAnimation(TranslateTransform.YProperty,animate ? new System.Windows.Media.Animation.DoubleAnimation(direction*ArcStep,0,duration) : null);
+                transform.BeginAnimation(TranslateTransform.YProperty,animate ? new System.Windows.Media.Animation.DoubleAnimation(-direction*ArcStep,0,duration) : null);
             }
         }
         void OpenArc(ushort buttons) {

@@ -127,6 +127,26 @@ public static class ControllerTests {
             ds5[8]=8; ds5[10]=1;
             Check(SonyReports.Decode(SonyPadModel.DualSense,ds5,out state) && (state.Buttons&0x0400)!=0,"Native PS button report decodes correctly");
             window=new Launcher(true,true);
+            var arcFlags=System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic;
+            var arcPopupWindow=new System.Windows.Controls.Primitives.Popup();
+            typeof(Launcher).GetField("arcOnly",arcFlags).SetValue(window,true);
+            typeof(Launcher).GetField("arcPopup",arcFlags).SetValue(window,arcPopupWindow);
+            typeof(Launcher).GetField("arcSlots",arcFlags).SetValue(window,new List<ArcSlot> {
+                new ArcSlot {Kind="list",Target="one"},new ArcSlot {Kind="list",Target="two"},new ArcSlot {Kind="list",Target="three"}
+            });
+            typeof(Launcher).GetField("arcSelectedIndex",arcFlags).SetValue(window,0);
+            var arcInput=typeof(Launcher).GetMethod("HandleArcInput",arcFlags);
+            arcInput.Invoke(window,new object[]{new PadState {Buttons=1},100L});
+            Check((int)typeof(Launcher).GetField("arcSelectedIndex",arcFlags).GetValue(window)==1,"Arc D-pad up selects the next list");
+            arcInput.Invoke(window,new object[]{new PadState {Buttons=2},400L});
+            Check((int)typeof(Launcher).GetField("arcSelectedIndex",arcFlags).GetValue(window)==0,"Arc D-pad down selects the previous list");
+            arcInput.Invoke(window,new object[]{new PadState {LY=20000},800L});
+            Check((int)typeof(Launcher).GetField("arcSelectedIndex",arcFlags).GetValue(window)==1,"Arc left stick up selects the next list");
+            arcInput.Invoke(window,new object[]{new PadState {LY=-20000},1100L});
+            Check((int)typeof(Launcher).GetField("arcSelectedIndex",arcFlags).GetValue(window)==0,"Arc left stick down selects the previous list");
+            Check(Launcher.ArcVisualOffset(1,0,3)<0,"Arc draws the next list above the current list");
+            Check(Launcher.ArcVisualOffset(2,0,3)>0,"Arc draws the previous list below the current list");
+            arcPopupWindow.IsOpen=false;
             var handle=new WindowInteropHelper(window).EnsureHandle();
             Check(reader.Start(handle),"Register native gamepad input on an invisible launcher window");
             reader.Stop(); string identity;
