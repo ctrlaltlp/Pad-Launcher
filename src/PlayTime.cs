@@ -65,6 +65,38 @@ namespace PadLauncher {
             long seconds;
             return map.TryGetValue(game.Id,out seconds) ? seconds : 0;
         }
+        public static bool LiveSessionActive() {
+            if(String.IsNullOrWhiteSpace(Storage.Root)) return false;
+            string[] files;
+            try {files=Directory.GetFiles(Storage.Root,LivePrefix+"*.log");}
+            catch(IOException) {return false;} catch(UnauthorizedAccessException) {return false;}
+            long now=DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            foreach(string file in files) {
+                try {
+                    string[] parts=File.ReadAllText(file).Trim().Split('\t');
+                    long start,last;
+                    if(parts.Length<3 || !Int64.TryParse(parts[1],out start) || !Int64.TryParse(parts[2],out last)) continue;
+                    if(start>0 && last>=start && now-last<=15) return true;
+                } catch(IOException) {} catch(UnauthorizedAccessException) {}
+            }
+            return false;
+        }
+        public static bool AnyGameRunning() {
+            if(LiveSessionActive()) return true;
+            try {
+                using(var apps=Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Valve\Steam\Apps")) {
+                    if(apps==null) return false;
+                    foreach(string appId in apps.GetSubKeyNames()) {
+                        using(var app=apps.OpenSubKey(appId)) {
+                            if(app==null) continue;
+                            object value=app.GetValue("Running");
+                            if(value!=null && Convert.ToInt32(value)==1) return true;
+                        }
+                    }
+                }
+            } catch(Exception) {}
+            return false;
+        }
         public static string SteamAppId(Game game) {
             if(game==null) return null;
             string id=null;
@@ -228,6 +260,7 @@ namespace PadLauncher {
             if(!Int32.TryParse(Argument(args,"--pid"),out pid)) return;
             try {
                 using(var process=Process.GetProcessById(pid)) {
+                    WriteLive(root,gameId,start);
                     while(!process.WaitForExit(1000)) WriteLive(root,gameId,start);
                 }
             } catch(ArgumentException) {return;} catch(InvalidOperationException) {return;}

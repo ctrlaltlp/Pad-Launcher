@@ -247,9 +247,11 @@ class ExternalTests {
             File.WriteAllText(livePath,"live%3Agame\t"+(liveNow-120)+"\t"+liveNow+Environment.NewLine);
             PlayTimeTracker.InvalidateLiveCache();
             Check(PlayTimeTracker.LiveSeconds(new Game {Id="live:game"})>=118 && PlayTimeTracker.Hours(new Settings(),new Game {Id="live:game"})=="2m","Running games contribute live play time to the overlay and Activity");
+            Check(PlayTimeTracker.LiveSessionActive(),"An active game session suppresses the desktop Arc during gameplay");
             File.WriteAllText(livePath,"live%3Agame\t"+(liveNow-1200)+"\t"+(liveNow-120)+Environment.NewLine);
             PlayTimeTracker.InvalidateLiveCache();
             Check(PlayTimeTracker.LiveSeconds(new Game {Id="live:game"})==0,"Stale live play-time markers are ignored");
+            Check(!PlayTimeTracker.LiveSessionActive(),"An ended game session allows the desktop Arc again");
             try {File.Delete(livePath);} catch(IOException) {}
             PlayTimeTracker.InvalidateLiveCache();
             string watchRoot=Path.Combine(root,"ea-game"); Directory.CreateDirectory(watchRoot);

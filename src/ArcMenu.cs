@@ -215,7 +215,11 @@ namespace PadLauncher {
             if(!down) trayArcTriggerReady=true;
             if(!trayArcTriggerReady || !down) return false;
             trayArcTriggerReady=false;
-            if(launching || arcOnly || FullscreenWindowHasFocus()) return false;
+            // Keep the desktop Arc closed while a game session is active. Live
+            // play-time markers cover Pad Launcher launches that can be watched;
+            // Steam's own running state covers Steam games even when launched
+            // from the Steam client.
+            if(launching || arcOnly || FullscreenWindowHasFocus() || PlayTimeTracker.AnyGameRunning()) return false;
             arcOnly=true;
             arcTriggerWaitRelease=true;
             controllerTimer.Interval=TimeSpan.FromMilliseconds(16);
