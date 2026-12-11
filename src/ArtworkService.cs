@@ -7,6 +7,7 @@ using System.Security.Cryptography;
 using System.Threading;
 using System.Collections.Generic;
 using System.Text.RegularExpressions;
+using System.Windows.Media.Imaging;
 
 namespace PadLauncher {
     public class ArtworkChoice {
@@ -65,13 +66,30 @@ namespace PadLauncher {
         static string Cache(Game game) {
             using(var hash=SHA256.Create()) return TrackCachedArtwork(game,Path.Combine(Storage.Root,"artwork",BitConverter.ToString(hash.ComputeHash(Encoding.UTF8.GetBytes(game.Id+"|"+game.ArtworkUrl+((game.Source=="custom" || game.Source=="emulator") ? "|"+game.Name : "")))).Replace("-","")+".img"));
         }
+        static bool ImageSize(string path,out int width,out int height) {
+            width=height=0;
+            try {
+                using(var image=System.Drawing.Image.FromFile(path)) {width=image.Width;height=image.Height;}
+                return width>0 && height>0;
+            } catch {
+                try {
+                    using(var stream=File.OpenRead(path)) {
+                        var decoder=BitmapDecoder.Create(stream,BitmapCreateOptions.PreservePixelFormat,BitmapCacheOption.OnLoad);
+                        if(decoder.Frames.Count==0) return false;
+                        var frame=decoder.Frames[0];
+                        width=frame.PixelWidth;height=frame.PixelHeight;
+                        return width>0 && height>0;
+                    }
+                } catch {width=height=0;return false;}
+            }
+        }
         public static bool Portrait(string path) {
-            try {using(var image=System.Drawing.Image.FromFile(path)) return EpicLibrary.SuitablePortrait(image.Width,image.Height);} catch {return false;}
+            int width,height;
+            return ImageSize(path,out width,out height) && EpicLibrary.SuitablePortrait(width,height);
         }
         public static string SaveLocalChoice(string path) {
-            using(var artwork=System.Drawing.Image.FromFile(path)) {
-                if(artwork.Width<1 || artwork.Height<1) throw new IOException("Choose a valid artwork image.");
-            }
+            int width,height;
+            if(!ImageSize(path,out width,out height)) throw new IOException("Choose a valid artwork image.");
             string name;
             using(var stream=File.OpenRead(path))
             using(var hash=SHA256.Create()) name=BitConverter.ToString(hash.ComputeHash(stream)).Replace("-","")+".img";

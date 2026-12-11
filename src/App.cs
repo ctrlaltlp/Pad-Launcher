@@ -14,9 +14,9 @@ using System.Windows.Media.Animation;
 using System.Windows.Shapes;
 using System.Windows.Threading;
 
-[assembly: System.Reflection.AssemblyVersion("0.6.8.2")]
-[assembly: System.Reflection.AssemblyFileVersion("0.6.8.2")]
-[assembly: System.Reflection.AssemblyInformationalVersion("0.6.8.2")]
+[assembly: System.Reflection.AssemblyVersion("0.6.8.3")]
+[assembly: System.Reflection.AssemblyFileVersion("0.6.8.3")]
+[assembly: System.Reflection.AssemblyInformationalVersion("0.6.8.3")]
 [assembly: System.Reflection.AssemblyTitle("Pad Launcher")]
 [assembly: System.Reflection.AssemblyProduct("Pad Launcher")]
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8",FrameworkDisplayName=".NET Framework 4.8")]
@@ -1511,7 +1511,7 @@ namespace PadLauncher {
             localArtwork.Click+=(s,e) => {
                 var game=library.Games.FirstOrDefault(entry => entry.Id==artworkGames.SelectedValue as string); if(game==null) return;
                 if(scanning) {ThemedMessage.Show(dialog,"Please wait for the current refresh to finish.","Artwork"); return;}
-                var file=new Microsoft.Win32.OpenFileDialog {Filter="Artwork|*.png;*.jpg;*.jpeg;*.bmp",CheckFileExists=true};
+                var file=new Microsoft.Win32.OpenFileDialog {Filter="Artwork|*.png;*.jpg;*.jpeg;*.bmp;*.webp",CheckFileExists=true};
                 if(file.ShowDialog(dialog)!=true) return;
                 try {
                     var next=Storage.Json().Deserialize<Settings>(Storage.Json().Serialize(settings));

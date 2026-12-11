@@ -278,6 +278,14 @@ class ExternalTests {
             Check(selectedGame.Art==Path.Combine(Storage.Root,relativeCover) && selectedGame.ArtworkProvider=="chosen" && !Path.IsPathRooted(relativeCover),"Explicit artwork selection overrides existing art and stores a portable relative path");
             Check(File.Exists(steamArt),"Selecting artwork preserves original image");
             featureSettings.ArtworkOverrides.Clear(); selectedGame.Art=steamArt; ArtworkService.ApplyCached(selectedGame,featureSettings); Check(selectedGame.Art==steamArt,"Reset returns priority to original artwork");
+            string webpPath=Path.Combine(root,"local-cover.webp");
+            File.WriteAllBytes(webpPath,Convert.FromBase64String("UklGRuoAAABXRUJQVlA4IN4AAACQFgCdASr6AF4BP83m8XO/uDOsoCgD8DmJaW7hd2EbQAnsA99snIe+2TkPfbJyHvtm7k5D32ych77ZOQ9+AIB77ZOQ+A/S7Xi5OQ+hfS7Xi5OREDych77ZOR/zych77ZOcRFych77ZQMvFych77ZjLT2ych77cy/T2ych78AQD32ych8B+l2vFych9C+l2vFyciIHk5D32ycj/nk5D32yc4iLk5D32ygZeLk5D32zGWntk5D325l+ntk5D1gAA/v9Pn/MKxfz01A4lFsDeKbhJMJAgAAAAAAAAAAAAAAA="));
+            string webpRelative=ArtworkService.SaveLocalChoice(webpPath);
+            var webpGame=new Game {Id="webp-cover",Name="WebP cover"};
+            featureSettings.ArtworkOverrides=new Dictionary<string,string>{{webpGame.Id,webpRelative}};
+            ArtworkService.ApplyCached(webpGame,featureSettings);
+            Check(File.Exists(webpGame.Art) && webpGame.ArtworkProvider=="chosen" && ArtworkService.Portrait(webpGame.Art),"Local artwork picker accepts WebP covers and keeps them as chosen artwork");
+            featureSettings.ArtworkOverrides.Clear();
             Console.WriteLine("11 launcher feature checks passed");
             Check(ArtworkService.OriginalGrid(new Game {Id="10"},null,CancellationToken.None)==ArtworkService.OriginalSteamUrl(10),"Native Steam original artwork works without an API key");
             Check(ArtworkService.OriginalGrid(new Game {Id="epic:test",Source="epic",ArtworkUrl="https://cdn1.epicgames.com/original.jpg"},null,CancellationToken.None).Contains("epicgames.com"),"Epic original cover uses catalog source");
