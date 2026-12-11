@@ -38,10 +38,7 @@ namespace PadLauncher {
                     if(!Int64.TryParse(parts[1],out start) || !Int64.TryParse(parts[2],out last)) continue;
                     string id;
                     try {id=Uri.UnescapeDataString(parts[0]);} catch(UriFormatException) {continue;}
-                    if(last<start || now-last>15) {
-                        if(now-last>60) {try {File.Delete(file);} catch(IOException) {} catch(UnauthorizedAccessException) {}}
-                        continue;
-                    }
+                    if(last<start || now-last>15) continue;
                     long elapsed=Math.Min(12*3600,last-start);
                     if(elapsed<=0) continue;
                     long existing; map.TryGetValue(id,out existing);
@@ -178,8 +175,47 @@ namespace PadLauncher {
             if(seconds<3600) return Math.Max(1,seconds/60)+"m";
             return (seconds/3600)+"h";
         }
+        static int RecoverLiveSessions(string root) {
+            string[] files;
+            try {files=Directory.GetFiles(root,LivePrefix+"*.log");}
+            catch(IOException) {return 0;} catch(UnauthorizedAccessException) {return 0;}
+            long now=DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            int recovered=0;
+            foreach(string file in files) {
+                try {
+                    string[] parts=File.ReadAllText(file).Trim().Split('\t');
+                    long start,last;
+                    if(parts.Length<3 || !Int64.TryParse(parts[1],out start) || !Int64.TryParse(parts[2],out last) || start<=0 || last<start) {
+                        try {File.Delete(file);} catch(IOException) {} catch(UnauthorizedAccessException) {}
+                        continue;
+                    }
+                    if(now-last<=60) continue;
+                    // If the helper that owns this marker is still alive, leave it
+                    // alone. A crash or reboot leaves a stale marker behind.
+                    string name=Path.GetFileNameWithoutExtension(file);
+                    int pid;
+                    if(name.Length>LivePrefix.Length && Int32.TryParse(name.Substring(LivePrefix.Length),out pid)) {
+                        bool alive=false;
+                        try {
+                            using(var process=Process.GetProcessById(pid))
+                                alive=String.Equals(process.ProcessName,"PadLauncher",StringComparison.OrdinalIgnoreCase);
+                        } catch(ArgumentException) {} catch(InvalidOperationException) {} catch(Exception) {alive=true;}
+                        if(alive) continue;
+                    }
+                    string id;
+                    try {id=Uri.UnescapeDataString(parts[0]);} catch(UriFormatException) {continue;}
+                    if(String.IsNullOrWhiteSpace(id)) continue;
+                    string line=Uri.EscapeDataString(id)+"\t"+start+"\t"+last+Environment.NewLine;
+                    File.AppendAllText(Path.Combine(root,SessionFile),line,new UTF8Encoding(false));
+                    try {File.Delete(file);} catch(IOException) {} catch(UnauthorizedAccessException) {}
+                    recovered++;
+                } catch(IOException) {} catch(UnauthorizedAccessException) {}
+            }
+            return recovered;
+        }
         public static bool Consume(Settings settings,string root) {
             if(settings==null || String.IsNullOrWhiteSpace(root) || !Directory.Exists(root)) return false;
+            RecoverLiveSessions(root);
             string pendingPrefix=SessionFile+".processing";
             string pending;
             string[] lines;

@@ -254,6 +254,11 @@ class ExternalTests {
             Check(!PlayTimeTracker.LiveSessionActive(),"An ended game session allows the desktop Arc again");
             try {File.Delete(livePath);} catch(IOException) {}
             PlayTimeTracker.InvalidateLiveCache();
+            string crashRoot=Path.Combine(root,"crash-recovery"); Directory.CreateDirectory(crashRoot);
+            string crashMarker=Path.Combine(crashRoot,PlayTimeTracker.LivePrefix+"dead.log");
+            File.WriteAllText(crashMarker,"live%3Agame\t"+(liveNow-1200)+"\t"+(liveNow-120)+Environment.NewLine);
+            var crashSettings=new Settings {PlayTimeSeconds=new Dictionary<string,long>()};
+            Check(PlayTimeTracker.Consume(crashSettings,crashRoot) && crashSettings.PlayTimeSeconds["live:game"]==1080 && !File.Exists(crashMarker),"Crash recovery turns a stale live session into completed play time");
             string watchRoot=Path.Combine(root,"ea-game"); Directory.CreateDirectory(watchRoot);
             var eaGame=new Game {Id="ea:test",Source="ea",WorkingDirectory=watchRoot};
             Check(PlayTimeTracker.DirectoryToWatch(eaGame)==watchRoot && PlayTimeTracker.DirectoryToWatch(new Game {Source="xbox",WorkingDirectory=watchRoot})==watchRoot && PlayTimeTracker.DirectoryToWatch(new Game {Source="steam",WorkingDirectory=watchRoot})==null && PlayTimeTracker.DirectoryToWatch(new Game {Source="custom",WorkingDirectory=watchRoot})==null,"Launcher and Xbox games with an install folder are watched without double-counting Steam or custom launches");
