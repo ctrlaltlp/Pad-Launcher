@@ -162,7 +162,9 @@ namespace PadLauncher {
                 if(settings.PlayTimeSeconds==null) settings.PlayTimeSeconds=new Dictionary<string,long>();
                 long current;
                 settings.PlayTimeSeconds.TryGetValue(gameId,out current);
-                settings.PlayTimeSeconds[gameId]=current+(now-before);
+                long gained=now-before;
+                CombinedCollections.AddPlayedLately(settings,gameId,gained,now);
+                settings.PlayTimeSeconds[gameId]=current+gained;
                 settings.SteamPlayTimeAtLaunch.Remove(gameId);
                 changed=true;
             }
@@ -238,6 +240,10 @@ namespace PadLauncher {
             bool changed=false;
             if(batch!=settings.LastAppliedPlayTimeBatch) {
                 var previousTotals=settings.PlayTimeSeconds;
+                var previousLately=settings.PlayedLatelySeconds==null ? null : new Dictionary<string,double>(settings.PlayedLatelySeconds);
+                var previousLatelyUpdated=settings.PlayedLatelyUpdatedAt==null ? null : new Dictionary<string,long>(settings.PlayedLatelyUpdatedAt);
+                var previousLatelyFresh=settings.PlayedLatelyFreshAt==null ? null : new Dictionary<string,long>(settings.PlayedLatelyFreshAt);
+                long appliedAt=DateTimeOffset.UtcNow.ToUnixTimeSeconds();
                 var totals=previousTotals==null ? new Dictionary<string,long>() : new Dictionary<string,long>(previousTotals);
                 foreach(string line in lines) {
                     string[] parts=line.Split('\t');
@@ -249,6 +255,7 @@ namespace PadLauncher {
                     long current;
                     totals.TryGetValue(id,out current);
                     totals[id]=current+(end-start);
+                    CombinedCollections.AddPlayedLately(settings,id,end-start,appliedAt);
                     changed=true;
                 }
                 if(changed) {
@@ -261,6 +268,9 @@ namespace PadLauncher {
                     catch(IOException) {} catch(UnauthorizedAccessException) {}
                     if(!saved) {
                         settings.PlayTimeSeconds=previousTotals;
+                        settings.PlayedLatelySeconds=previousLately;
+                        settings.PlayedLatelyUpdatedAt=previousLatelyUpdated;
+                        settings.PlayedLatelyFreshAt=previousLatelyFresh;
                         settings.LastAppliedPlayTimeBatch=previousBatch;
                         return false;
                     }

@@ -230,7 +230,8 @@ class ListTransitionTests {
                 savedSettings.CollectionId="first";
                 persisted.SetAvailableCollections(new[]{"first","most-played-lately"});
                 Key(persisted,System.Windows.Input.Key.PageDown);
-                Check(((TextBlock)Find((FrameworkElement)persisted.Content,"SelectedGameLaunchCount")).Text.Contains("· 4h"),"Most played lately shows play hours beside the launch count");
+                string launchNote=((TextBlock)Find((FrameworkElement)persisted.Content,"SelectedGameLaunchCount")).Text;
+                Check(launchNote.StartsWith("(4h, 5 launches, ") && launchNote.EndsWith("m ago)"),"Most played lately shows play time, launch count and time since the last launch");
                 persisted.SetAvailableCollections(new[]{"first","recently-added"});
                 Key(persisted,System.Windows.Input.Key.PageDown);
                 savedSettings=(Settings)typeof(Launcher).GetField("settings",binding).GetValue(persisted);

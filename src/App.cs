@@ -14,9 +14,9 @@ using System.Windows.Media.Animation;
 using System.Windows.Shapes;
 using System.Windows.Threading;
 
-[assembly: System.Reflection.AssemblyVersion("0.6.8.4")]
-[assembly: System.Reflection.AssemblyFileVersion("0.6.8.4")]
-[assembly: System.Reflection.AssemblyInformationalVersion("0.6.8.4")]
+[assembly: System.Reflection.AssemblyVersion("0.6.8.5")]
+[assembly: System.Reflection.AssemblyFileVersion("0.6.8.5")]
+[assembly: System.Reflection.AssemblyInformationalVersion("0.6.8.5")]
 [assembly: System.Reflection.AssemblyTitle("Pad Launcher")]
 [assembly: System.Reflection.AssemblyProduct("Pad Launcher")]
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8",FrameworkDisplayName=".NET Framework 4.8")]
@@ -2337,6 +2337,11 @@ namespace PadLauncher {
             }
             scanning = true;
             if (feedback) ShowNotice("Refreshing games and lists…");
+            bool playTimeChanged=PlayTimeTracker.Consume(settings,Storage.Root);
+            if(PlayTimeTracker.ConsumeSteam(settings)) playTimeChanged=true;
+            if(playTimeChanged) {
+                try { Storage.Write("settings.json",settings); } catch(Exception) {}
+            }
             try {
                 string user = settings.UserId;
                 var scanSettings=Storage.Json().Deserialize<Settings>(Storage.Json().Serialize(settings));
@@ -2371,7 +2376,7 @@ namespace PadLauncher {
                 SteamShortcutIdentity.Reconcile(next,settings);
                 library = next; settings.SteamPath = next.SteamPath;
                 if(!String.IsNullOrEmpty(user)) settings.UserId=next.UserId;
-                if(refreshed.Item2 || feedback || removedNames.Count>0) ApplyLibrary();
+                if(refreshed.Item2 || feedback || removedNames.Count>0 || playTimeChanged) ApplyLibrary();
                 QueueSave();
                 if (feedback) ShowNotice("Refreshed · " + filters[collectionIndex].Name + " · " + visible.Count + " games");
                 if (library.Warnings.Count > 0) ShowNotice(library.Warnings[0]);
@@ -2505,6 +2510,19 @@ namespace PadLauncher {
             selected=next;
             Render(false);
         }
+        static string LaunchAge(long seconds) {
+            if(seconds<=0) return "never";
+            long elapsed=Math.Max(0,DateTimeOffset.UtcNow.ToUnixTimeSeconds()-seconds);
+            if(elapsed<3600) return Math.Max(1,elapsed/60)+"m ago";
+            if(elapsed<86400) return (elapsed/3600)+"h ago";
+            if(elapsed<7*86400) return (elapsed/86400)+"d ago";
+            if(elapsed<30*86400) return (elapsed/(7*86400))+"w ago";
+            if(elapsed<365*86400) {
+                long months=Math.Max(1,elapsed/(30*86400));
+                return months+"mo ago";
+            }
+            return (elapsed/(365*86400))+"y ago";
+        }
         void Render(bool animate) {
             ConfigureViewport();
             if(GameSearchOpen) ConfigureSearchViewport();
@@ -2528,7 +2546,7 @@ namespace PadLauncher {
             string availabilityIssue=GameAvailabilityIssue(current);
             if(!GameSearchOpen && (filters[collectionIndex].Id=="most-played" || filters[collectionIndex].Id=="most-played-lately")) {
                 long launchCount=CombinedCollections.LaunchCount(settings,current);
-                launchCountSubtitle.Text="("+launchCount+(launchCount==1 ? " time launched" : " times launched")+" · "+PlayTimeTracker.Hours(settings,current)+")";
+                launchCountSubtitle.Text="("+PlayTimeTracker.Hours(settings,current)+", "+launchCount+(launchCount==1 ? " launch, " : " launches, ")+LaunchAge(CombinedCollections.RecentPlayed(settings,current))+")";
                 launchCountSubtitle.Margin=new Thickness(0,title.Margin.Top+34,0,0);
             }
             title.Text = current.Name+(availabilityIssue==null ? "" : " · "+availabilityIssue);

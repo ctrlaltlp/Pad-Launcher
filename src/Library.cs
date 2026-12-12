@@ -324,23 +324,122 @@ namespace PadLauncher {
             long count;
             return settings.LaunchCounts!=null && settings.LaunchCounts.TryGetValue(game.Id,out count) ? count : 0;
         }
-        public static double PlayedLatelyScore(Settings settings,Game game,long now) {
+        const double PlayedLatelyWindowDays=7.0;
+        const double PlayedLatelyHalfLifeDays=7.0;
+        const double PlayedLatelyMeaningfulSeconds=5*60.0;
+        // Past the freshness window, damp the score instead of forcing every
+        // idle game below every fresh one. A big play-time history can still
+        // beat a tiny fresh session, but not a substantial fresh game.
+        const double PlayedLatelyStaleFactor=0.15;
+        // Ramp the stale penalty in over a few days so a game does not fall
+        // several places the instant it crosses the seven-day boundary.
+        const double PlayedLatelyStaleRampDays=3.0;
+        const double LaunchActivityPerLaunchSeconds=10*60.0;
+        const double LaunchActivityMaxSeconds=2*60*60.0;
+        const double LaunchActivityHalfLifeDays=7.0;
+        static long LastPlayedLatelyFreshAt(Settings settings,Game game,long now) {
+            // A running session becomes fresh as soon as it passes the meaningful
+            // threshold, without waiting for the completed session to be written.
+            if(PlayTimeTracker.LiveSeconds(game)>=PlayedLatelyMeaningfulSeconds) return now;
+            if(settings.PlayedLatelyFreshAt!=null) {
+                long freshAt=0;
+                return settings.PlayedLatelyFreshAt.TryGetValue(game.Id,out freshAt) && freshAt>0 ? freshAt : 0;
+            }
+            // Older saves have no meaningful-session timestamp. Treat them as fresh
+            // only when they have at least one real session's worth of play time.
+            long total=0;
+            if(settings.PlayTimeSeconds!=null) settings.PlayTimeSeconds.TryGetValue(game.Id,out total);
+            long last=RecentPlayed(settings,game);
+            return total>=PlayedLatelyMeaningfulSeconds && last>0 ? last : 0;
+        }
+        public static bool PlayedLatelyFresh(Settings settings,Game game,long now) {
+            long freshAt=LastPlayedLatelyFreshAt(settings,game,now);
+            return freshAt>0 && now-freshAt<=PlayedLatelyWindowDays*86400.0;
+        }
+        static double PlayedLatelyFreshnessFactor(Settings settings,Game game,long now) {
+            long freshAt=LastPlayedLatelyFreshAt(settings,game,now);
+            if(freshAt<=0) return PlayedLatelyStaleFactor;
+            double days=Math.Max(0,(now-freshAt)/86400.0);
+            if(days<=PlayedLatelyWindowDays) return 1;
+            double t=Math.Min(1,(days-PlayedLatelyWindowDays)/PlayedLatelyStaleRampDays);
+            double smooth=t*t*(3-2*t);
+            return 1-(1-PlayedLatelyStaleFactor)*smooth;
+        }
+        static double DecaySeconds(double seconds,long updated,long now) {
+            if(seconds<=0 || updated<=0 || now<=updated) return Math.Max(0,seconds);
+            return seconds*Math.Pow(0.5,(now-updated)/86400.0/PlayedLatelyHalfLifeDays);
+        }
+        public static double CurrentPlayedLately(Settings settings,Game game,long now) {
             long count=LaunchCount(settings,game);
             if(count<=0) return -1;
             long last=RecentPlayed(settings,game);
             if(last<=0) return 0;
-            double days=Math.Max(0,(now-last)/86400.0);
-            double hours=Math.Max(0,PlayTimeTracker.Local(settings,game)+PlayTimeTracker.LiveSeconds(game))/3600.0;
-            // Play time is the main signal. Each launch adds a small amount so a
-            // game with no tracked time can still appear, without outranking one
-            // with substantially more actual play time.
-            double weightedHours=hours+count/20.0;
-            return weightedHours*Math.Pow(0.5,days/60.0);
+            double seconds=0;
+            long updated=0;
+            bool stored=settings.PlayedLatelySeconds!=null && settings.PlayedLatelySeconds.TryGetValue(game.Id,out seconds);
+            if(settings.PlayedLatelyUpdatedAt!=null) settings.PlayedLatelyUpdatedAt.TryGetValue(game.Id,out updated);
+            if(!stored || updated<=0) {
+                long local=0;
+                if(settings.PlayTimeSeconds!=null) settings.PlayTimeSeconds.TryGetValue(game.Id,out local);
+                seconds=local;
+                updated=last;
+            }
+            double playScore=DecaySeconds(seconds,updated,now);
+            playScore+=Math.Max(0,PlayTimeTracker.LiveSeconds(game));
+            double score=playScore;
+            if(count>=2) {
+                // Launch activity is independent of play time so testing or crashy
+                // games can still rise while they are being launched often.
+                double days=Math.Max(0,(now-last)/86400.0);
+                double launchScore=Math.Min(LaunchActivityMaxSeconds,LaunchActivityPerLaunchSeconds*(count-1));
+                launchScore*=Math.Pow(0.5,days/LaunchActivityHalfLifeDays);
+                score=Math.Max(playScore,launchScore);
+            }
+            score*=PlayedLatelyFreshnessFactor(settings,game,now);
+            return score;
+        }
+        public static double PlayedLatelyScore(Settings settings,Game game,long now) {
+            return CurrentPlayedLately(settings,game,now);
+        }
+        public static void AddPlayedLately(Settings settings,string gameId,long seconds,long now) {
+            if(settings==null || String.IsNullOrWhiteSpace(gameId) || seconds<=0) return;
+            if(settings.PlayedLatelySeconds==null) settings.PlayedLatelySeconds=new Dictionary<string,double>();
+            if(settings.PlayedLatelyUpdatedAt==null) settings.PlayedLatelyUpdatedAt=new Dictionary<string,long>();
+            if(settings.PlayedLatelyFreshAt==null) {
+                settings.PlayedLatelyFreshAt=new Dictionary<string,long>();
+                // Preserve legacy freshness for games with a real play-time history
+                // when the meaningful-session timestamps are introduced.
+                if(settings.PlayTimeSeconds!=null && settings.LaunchHistory!=null) {
+                    foreach(var pair in settings.PlayTimeSeconds) {
+                        long last=0;
+                        if(pair.Value>=PlayedLatelyMeaningfulSeconds
+                            && settings.LaunchHistory.TryGetValue(pair.Key,out last)
+                            && last>0)
+                            settings.PlayedLatelyFreshAt[pair.Key]=last;
+                    }
+                }
+            }
+            double current=0;
+            long updated=0;
+            bool stored=settings.PlayedLatelySeconds.TryGetValue(gameId,out current);
+            settings.PlayedLatelyUpdatedAt.TryGetValue(gameId,out updated);
+            if(!stored || updated<=0) {
+                long local=0;
+                if(settings.PlayTimeSeconds!=null) settings.PlayTimeSeconds.TryGetValue(gameId,out local);
+                current=local;
+                updated=RecentPlayed(settings,new Game {Id=gameId});
+                if(updated<=0) updated=now;
+            }
+            settings.PlayedLatelySeconds[gameId]=DecaySeconds(current,updated,now)+seconds;
+            settings.PlayedLatelyUpdatedAt[gameId]=now;
+            // A minute or two of testing should not reset the freshness clock.
+            if(seconds>=PlayedLatelyMeaningfulSeconds) settings.PlayedLatelyFreshAt[gameId]=now;
         }
         public static List<Game> OrderPlayedLately(IEnumerable<Game> games,Settings settings,long now) {
             return games.Where(game => LaunchCount(settings,game)>0)
                 .OrderByDescending(game => PlayedLatelyScore(settings,game,now))
                 .ThenByDescending(game => RecentPlayed(settings,game))
+                .ThenByDescending(game => LaunchCount(settings,game))
                 .ThenBy(game => game.Name,StringComparer.CurrentCultureIgnoreCase).ToList();
         }
         public static List<Collection> Options(Library library,Settings settings) {
@@ -533,6 +632,9 @@ namespace PadLauncher {
         public string DefaultCustomGameListId {get;set;}
         public List<string> OverlayListOrder {get;set;}
         public Dictionary<string,long> PlayTimeSeconds {get;set;}
+        public Dictionary<string,double> PlayedLatelySeconds {get;set;}
+        public Dictionary<string,long> PlayedLatelyUpdatedAt {get;set;}
+        public Dictionary<string,long> PlayedLatelyFreshAt {get;set;}
         public string LastAppliedPlayTimeBatch {get;set;}
         public Dictionary<string,string> SteamPlayTimeAtLaunch {get;set;}
         public bool IncludeImportedPlayTime {get;set;}

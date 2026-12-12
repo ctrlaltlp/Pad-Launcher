@@ -186,12 +186,14 @@ class ExternalTests {
             Check(recent.Games.SequenceEqual(new[]{"epic:one","steam:one"}),"Recent collection includes only games launched through Pad Launcher, newest first");
             long now=DateTimeOffset.UtcNow.ToUnixTimeSeconds();
             var smartSettings=new Settings {
-                LaunchHistory=new Dictionary<string,long>{{"dominant",now-30*86400},{"recent",now-7*86400},{"stale",now-90*86400}},
-                LaunchCounts=new Dictionary<string,long>{{"dominant",100},{"recent",4},{"stale",10}}
+                LaunchHistory=new Dictionary<string,long>{{"dominant",now-30*86400},{"recent",now-86400},{"stale",now-90*86400}},
+                LaunchCounts=new Dictionary<string,long>{{"dominant",100},{"recent",2},{"stale",10}},
+                PlayedLatelySeconds=new Dictionary<string,double>{{"dominant",10*3600},{"recent",8*3600},{"stale",2*3600}},
+                PlayedLatelyUpdatedAt=new Dictionary<string,long>{{"dominant",now-30*86400},{"recent",now-86400},{"stale",now-90*86400}}
             };
             var smartLibrary=new Library {Games=new List<Game>{new Game {Id="stale",Name="Stale"},new Game {Id="recent",Name="Recent"},new Game {Id="dominant",Name="Dominant"},new Game {Id="unplayed",Name="Unplayed"}}};
             var playedLately=CombinedCollections.Options(smartLibrary,smartSettings).Single(c => c.Id=="most-played-lately");
-            Check(playedLately.Games.SequenceEqual(new[]{"dominant","recent","stale"}),"Most played lately mixes launch count, play time and a 60-day freshness half-life");
+            Check(playedLately.Games.SequenceEqual(new[]{"recent","dominant","stale"}),"Most played lately decays stored play time and boosts games launched repeatedly this week");
             var playTimeSettings=new Settings {
                 LaunchHistory=new Dictionary<string,long>{{"long-session",now-1000},{"frequent-short",now-1000},{"short-session",now-1000}},
                 LaunchCounts=new Dictionary<string,long>{{"long-session",2},{"frequent-short",6},{"short-session",2}},
@@ -207,6 +209,72 @@ class ExternalTests {
                 PlayTimeSeconds=new Dictionary<string,long>{{"short-frequent",28*60},{"long-rare",4*3600}}
             };
             Check(CombinedCollections.PlayedLatelyScore(exampleSettings,new Game {Id="long-rare"},now)>CombinedCollections.PlayedLatelyScore(exampleSettings,new Game {Id="short-frequent"},now),"Four hours across three launches outranks twenty-eight minutes across five launches");
+            var jumpSettings=new Settings {
+                LaunchHistory=new Dictionary<string,long>{{"small-new",now-10*86400},{"young-once",now-86400},{"young-frequent",now-86400},{"large-old",now-3*86400},{"medium-old",now-3*86400}},
+                LaunchCounts=new Dictionary<string,long>{{"small-new",1},{"young-once",1},{"young-frequent",4},{"large-old",7},{"medium-old",4}},
+                PlayTimeSeconds=new Dictionary<string,long>{{"small-new",349},{"young-once",349},{"young-frequent",349},{"large-old",2512},{"medium-old",1962}}
+            };
+            var smallNew=CombinedCollections.PlayedLatelyScore(jumpSettings,new Game {Id="small-new"},now);
+            var youngOnce=CombinedCollections.PlayedLatelyScore(jumpSettings,new Game {Id="young-once"},now);
+            var youngFrequent=CombinedCollections.PlayedLatelyScore(jumpSettings,new Game {Id="young-frequent"},now);
+            var largeOld=CombinedCollections.PlayedLatelyScore(jumpSettings,new Game {Id="large-old"},now);
+            var mediumOld=CombinedCollections.PlayedLatelyScore(jumpSettings,new Game {Id="medium-old"},now);
+            Check(youngFrequent>youngOnce,"Frequent recent launches boost a new game ahead of a single launch");
+            Check(youngFrequent>smallNew,"The frequent-launch boost decays over time");
+            Check(largeOld>mediumOld && mediumOld>smallNew,"An old one-launch game does not outrank longer sessions");
+            var testSettings=new Settings {
+                LaunchHistory=new Dictionary<string,long>{{"brief-1",now-5*86400},{"brief-5",now-7*86400},{"brief-10",now-10*86400},{"real-play",now-3*86400}},
+                LaunchCounts=new Dictionary<string,long>{{"brief-1",2},{"brief-5",3},{"brief-10",3},{"real-play",1}},
+                PlayTimeSeconds=new Dictionary<string,long>{{"brief-1",60},{"brief-5",300},{"brief-10",600},{"real-play",2400}}
+            };
+            var realPlay=CombinedCollections.PlayedLatelyScore(testSettings,new Game {Id="real-play"},now);
+            Check(realPlay>CombinedCollections.PlayedLatelyScore(testSettings,new Game {Id="brief-1"},now)
+                && realPlay>CombinedCollections.PlayedLatelyScore(testSettings,new Game {Id="brief-5"},now)
+                && realPlay>CombinedCollections.PlayedLatelyScore(testSettings,new Game {Id="brief-10"},now),
+                "Five- to ten-day-old test launches do not outrank games with substantially more play time");
+            var burstSettings=new Settings {
+                LaunchHistory=new Dictionary<string,long>{{"burst",now},{"steady",now},{"burst-old",now-28*86400}},
+                LaunchCounts=new Dictionary<string,long>{{"burst",10},{"steady",2},{"burst-old",10}},
+                PlayTimeSeconds=new Dictionary<string,long>{{"burst",120},{"steady",3600},{"burst-old",120}}
+            };
+            Check(CombinedCollections.PlayedLatelyScore(burstSettings,new Game {Id="steady"},now)>CombinedCollections.PlayedLatelyScore(burstSettings,new Game {Id="burst"},now)
+                && CombinedCollections.PlayedLatelyScore(burstSettings,new Game {Id="steady"},now)>CombinedCollections.PlayedLatelyScore(burstSettings,new Game {Id="burst-old"},now),
+                "Brief test launches do not outrank a full hour of meaningful play");
+            var freshnessSettings=new Settings {
+                LaunchHistory=new Dictionary<string,long>{{"idle-heavy",now-10*86400},{"fresh-light",now-86400},{"fresh-heavy",now-86400}},
+                LaunchCounts=new Dictionary<string,long>{{"idle-heavy",2},{"fresh-light",2},{"fresh-heavy",2}},
+                PlayTimeSeconds=new Dictionary<string,long>{{"idle-heavy",20*3600},{"fresh-light",60},{"fresh-heavy",2*3600}}
+            };
+            var freshnessLibrary=new Library {Games=new List<Game>{new Game {Id="idle-heavy",Name="Idle heavy"},new Game {Id="fresh-light",Name="Fresh light"},new Game {Id="fresh-heavy",Name="Fresh heavy"}}};
+            var freshness=CombinedCollections.Options(freshnessLibrary,freshnessSettings).Single(c => c.Id=="most-played-lately");
+            Check(freshness.Games.SequenceEqual(new[]{"fresh-heavy","idle-heavy","fresh-light"}),
+                "A large idle play history stays above tiny fresh sessions but a substantial fresh game can overtake it");
+            var rampSettings=new Settings {
+                LaunchHistory=new Dictionary<string,long>{{"ramp-eight",now-8*86400},{"ramp-ten",now-10*86400}},
+                LaunchCounts=new Dictionary<string,long>{{"ramp-eight",2},{"ramp-ten",2}},
+                PlayTimeSeconds=new Dictionary<string,long>{{"ramp-eight",20*3600},{"ramp-ten",20*3600}}
+            };
+            Check(CombinedCollections.PlayedLatelyScore(rampSettings,new Game {Id="ramp-eight"},now)>CombinedCollections.PlayedLatelyScore(rampSettings,new Game {Id="ramp-ten"},now),
+                "The stale penalty ramps in gradually after the seven-day window");
+            var meaningfulSettings=new Settings {
+                LaunchHistory=new Dictionary<string,long>{{"short-session",now-86400},{"long-session",now-86400}},
+                LaunchCounts=new Dictionary<string,long>{{"short-session",3},{"long-session",2}}
+            };
+            CombinedCollections.AddPlayedLately(meaningfulSettings,"short-session",120,now);
+            CombinedCollections.AddPlayedLately(meaningfulSettings,"short-session",120,now);
+            CombinedCollections.AddPlayedLately(meaningfulSettings,"short-session",120,now);
+            CombinedCollections.AddPlayedLately(meaningfulSettings,"long-session",300,now);
+            meaningfulSettings.PlayTimeSeconds=new Dictionary<string,long>{{"short-session",360},{"long-session",300}};
+            Check(!CombinedCollections.PlayedLatelyFresh(meaningfulSettings,new Game {Id="short-session"},now)
+                && CombinedCollections.PlayedLatelyFresh(meaningfulSettings,new Game {Id="long-session"},now),
+                "Only sessions of five minutes or more reset Most played lately freshness, even when short sessions add up");
+            var legacySettings=new Settings {
+                LaunchHistory=new Dictionary<string,long>{{"legacy",now-86400}},
+                PlayTimeSeconds=new Dictionary<string,long>{{"legacy",600}}
+            };
+            CombinedCollections.AddPlayedLately(legacySettings,"short",60,now);
+            Check(CombinedCollections.PlayedLatelyFresh(legacySettings,new Game {Id="legacy"},now),
+                "Existing play history keeps its freshness when meaningful-session tracking starts");
             featureSettings.PlayTimeSeconds=new Dictionary<string,long>{{"epic:one",90}};
             featureSettings.GameAddedAt=new Dictionary<string,long>{{"custom:none",10}};
             featureLibrary.Games.Single(g => g.Id=="epic:one").ImportedPlayTimeSeconds=30;
@@ -247,6 +315,13 @@ class ExternalTests {
             File.WriteAllText(livePath,"live%3Agame\t"+(liveNow-120)+"\t"+liveNow+Environment.NewLine);
             PlayTimeTracker.InvalidateLiveCache();
             Check(PlayTimeTracker.LiveSeconds(new Game {Id="live:game"})>=118 && PlayTimeTracker.Hours(new Settings(),new Game {Id="live:game"})=="2m","Running games contribute live play time to the overlay and Activity");
+            string freshLivePath=Path.Combine(root,PlayTimeTracker.LivePrefix+"fresh.log");
+            File.WriteAllText(freshLivePath,"live%3Afresh\t"+(liveNow-360)+"\t"+liveNow+Environment.NewLine);
+            PlayTimeTracker.InvalidateLiveCache();
+            Check(CombinedCollections.PlayedLatelyFresh(new Settings(),new Game {Id="live:fresh"},liveNow),
+                "A running five-minute session counts as fresh before the session ends");
+            try {File.Delete(freshLivePath);} catch(IOException) {}
+            PlayTimeTracker.InvalidateLiveCache();
             Check(PlayTimeTracker.LiveSessionActive(),"An active game session suppresses the desktop Arc during gameplay");
             File.WriteAllText(livePath,"live%3Agame\t"+(liveNow-1200)+"\t"+(liveNow-120)+Environment.NewLine);
             PlayTimeTracker.InvalidateLiveCache();

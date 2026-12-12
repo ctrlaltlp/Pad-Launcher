@@ -41,6 +41,9 @@ namespace PadLauncher {
                 settings.LaunchHistory=new Dictionary<string,long>();
                 settings.LaunchCounts=new Dictionary<string,long>();
                 settings.PlayTimeSeconds=new Dictionary<string,long>();
+                settings.PlayedLatelySeconds=new Dictionary<string,double>();
+                settings.PlayedLatelyUpdatedAt=new Dictionary<string,long>();
+                settings.PlayedLatelyFreshAt=new Dictionary<string,long>();
                 settings.SteamPlayTimeAtLaunch=new Dictionary<string,string>();
             }
             if(library==null || library.Games==null) return;
